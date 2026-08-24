@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <link rel="stylesheet" href="room.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Document</title>
+    <link rel="stylesheet" href="room.css">
 </head>
 <body>
     <div class="ledger-root" id="root">
-
+ 
   <div class="hero-image">
     <svg viewBox="0 0 900 190" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
       <rect width="900" height="190" fill="#e9dfc8"/>
@@ -48,23 +48,23 @@
     </svg>
     <span class="hero-caption">Dormitory Record</span>
   </div>
-
+ 
   <div class="content-pad">
-
+ 
   <div class="title-block">
     <h1>Our Room — Ledger</h1>
     <div class="sub">Meals · Food &amp; Rent · Due on the 10th</div>
   </div>
-
+ 
   <div class="section-head">
     <span class="num">01</span><h2>Daily Meals</h2><span class="line"></span>
   </div>
-
+ 
   <div class="date-row">
     <input type="date" id="dateInput"/>
     <span class="day-total">Today's food spend: <b id="dayTotal">₹0</b></span>
   </div>
-
+ 
   <div class="table-card">
   <table class="meal-table">
     <thead>
@@ -79,35 +79,35 @@
     <tbody id="mealBody"></tbody>
   </table>
   </div>
-
+ 
   <div class="enter-row">
     <button class="enter-btn" id="enterBtn">Enter</button>
     <span class="enter-status" id="enterStatus">saved ✓</span>
   </div>
-
+ 
   <div class="day-summary" id="daySummary">
     <div class="ds-title">Result for selected date</div>
     <table id="daySummaryTable"></table>
   </div>
-
+ 
   <div class="section-head">
     <span class="num">02</span><h2>Food &amp; Rent</h2><span class="line"></span>
   </div>
   <div class="section-note">₹2200 rent + ₹40/meal food · settled together, due on the 10th of each cycle</div>
-
+ 
   <div class="month-nav">
     <button id="prevMonth">◂</button>
     <span id="monthLabel">10 Aug – 9 Sep 2026</span>
     <button id="nextMonth">▸</button>
     <span class="due-tag" id="dueTag">Due 10th</span>
   </div>
-
+ 
   <div class="rent-grid" id="rentGrid"></div>
-
+ 
   <div class="section-head">
     <span class="num">03</span><h2>Settlement Breakdown</h2><span class="line"></span>
   </div>
-
+ 
   <div class="table-card">
   <table class="settle-table">
     <thead>
@@ -123,14 +123,11 @@
     <tbody id="settleBody"></tbody>
   </table>
   </div>
-
+ 
   <div class="footnote">values save on this device when you tap Enter · food + rent are settled together on the 10th</div>
-
+ 
   </div>
 </div>
-
-
-<script src="room.js"></script>    
+ <script src="room.js"></script>
 </body>
 </html>
-
