@@ -1,6 +1,6 @@
 
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700;800&display=swap');
-
+ 
 :root{
   --paper: #ffffff;
   --paper-dark: #f4f5f9;
@@ -14,9 +14,9 @@
   --due: #e35d5d;
   --due-bg: #fdecec;
 }
-
+ 
 *{box-sizing:border-box;}
-
+ 
 .ledger-root{
   position: relative;
   background: #f6f7fb;
@@ -28,7 +28,7 @@
   margin: 0 auto;
   overflow:hidden;
 }
-
+ 
 .hero-image{
   position: relative;
   width: 100%;
@@ -58,9 +58,9 @@
   color: #5a5040;
   font-weight:600;
 }
-
+ 
 .content-pad{ padding: 22px 24px 0; }
-
+ 
 .title-block{
   text-align:center;
   padding-bottom:18px;
@@ -87,7 +87,7 @@
   color: var(--ink-soft);
   font-family:'IBM Plex Mono', monospace;
 }
-
+ 
 .section-head{
   display:flex;
   align-items:center;
@@ -122,7 +122,7 @@
   color: var(--ink-soft);
   margin: -6px 0 14px;
 }
-
+ 
 .date-row{
   display:flex;
   align-items:center;
@@ -146,14 +146,14 @@
   margin-left:auto;
 }
 .date-row .day-total b{color:var(--ink); font-size:15px;}
-
+ 
 .table-card{
   background: var(--paper);
   border-radius: 14px;
   padding: 8px 18px;
   box-shadow: 0 1px 2px rgba(30,33,48,0.04), 0 8px 24px rgba(30,33,48,0.05);
 }
-
+ 
 .meal-table{
   width:100%;
   border-collapse: collapse;
@@ -199,7 +199,7 @@
   font-weight:600;
   color: var(--ink);
 }
-
+ 
 .enter-row{
   display:flex;
   align-items:center;
@@ -228,7 +228,7 @@
   transition: opacity 0.3s ease;
 }
 .enter-status.show{opacity:1;}
-
+ 
 .day-summary{
   margin-top:18px;
   border-radius:14px;
@@ -253,7 +253,7 @@
   padding-top:8px;
   font-weight:700;
 }
-
+ 
 .rent-grid{
   display:grid;
   grid-template-columns: repeat(auto-fit, minmax(200px,1fr));
@@ -292,7 +292,7 @@
   flex-shrink:0;
 }
 .rent-toggle.paid{background: var(--paid-bg); color: var(--paid);}
-
+ 
 .month-nav{
   display:flex;
   align-items:center;
@@ -322,7 +322,7 @@
   padding: 3px 9px;
   border-radius: 20px;
 }
-
+ 
 .settle-table{
   width:100%;
   border-collapse: collapse;
@@ -352,7 +352,7 @@
   font-family:'Inter',sans-serif;
   font-weight:600;
 }
-
+ 
 .footnote{
   text-align:center;
   font-family:'IBM Plex Mono', monospace;
@@ -361,7 +361,7 @@
   margin-top: 30px;
   letter-spacing: 1px;
 }
-
+ 
 @media (max-width:520px){
   .meal-table{font-size:12px;}
   .meal-table td.name-cell .role{display:none;}
