@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="stylesheet" href="room.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <div class="ledger-root" id="root">
+
+  <div class="hero-image">
+    <svg viewBox="0 0 900 190" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <rect width="900" height="190" fill="#e9dfc8"/>
+      <!-- wall -->
+      <rect width="900" height="150" fill="#eee3ca"/>
+      <!-- floor -->
+      <rect y="150" width="900" height="40" fill="#d8c9a8"/>
+      <!-- window -->
+      <rect x="60" y="18" width="150" height="110" rx="4" fill="#b7d3d6"/>
+      <rect x="60" y="18" width="150" height="110" rx="4" fill="none" stroke="#5a5040" stroke-width="4"/>
+      <line x1="135" y1="18" x2="135" y2="128" stroke="#5a5040" stroke-width="3"/>
+      <line x1="60" y1="73" x2="210" y2="73" stroke="#5a5040" stroke-width="3"/>
+      <!-- curtain -->
+      <path d="M55 14 Q70 70 55 130 L40 130 Q55 70 40 14 Z" fill="#d99a8a" opacity="0.85"/>
+      <path d="M215 14 Q200 70 215 130 L230 130 Q215 70 230 14 Z" fill="#d99a8a" opacity="0.85"/>
+      <!-- hanging plant -->
+      <line x1="260" y1="0" x2="260" y2="26" stroke="#5a5040" stroke-width="2"/>
+      <path d="M260 26 q-20 6 -24 26 q22 -2 30 -18 q10 16 30 16 q-6 -22 -24 -28 q-6 0 -12 4z" fill="#7c9473"/>
+      <!-- bed -->
+      <rect x="330" y="96" width="290" height="60" rx="10" fill="#f5efe0"/>
+      <rect x="330" y="96" width="290" height="60" rx="10" fill="none" stroke="#5a5040" stroke-width="3"/>
+      <rect x="330" y="70" width="290" height="34" rx="8" fill="#c97b6b"/>
+      <rect x="345" y="80" width="46" height="24" rx="6" fill="#f5efe0" stroke="#5a5040" stroke-width="2"/>
+      <rect x="330" y="150" width="14" height="30" fill="#5a5040"/>
+      <rect x="596" y="150" width="14" height="30" fill="#5a5040"/>
+      <!-- side table + lamp -->
+      <rect x="636" y="118" width="46" height="38" fill="#c9a97c" stroke="#5a5040" stroke-width="2"/>
+      <line x1="659" y1="90" x2="659" y2="118" stroke="#5a5040" stroke-width="2"/>
+      <path d="M645 66 L673 66 L666 92 L652 92 Z" fill="#e9b64f"/>
+      <!-- rug -->
+      <ellipse cx="470" cy="176" rx="180" ry="16" fill="#a9c1bd" opacity="0.7"/>
+      <!-- floor plant -->
+      <rect x="760" y="150" width="26" height="30" fill="#c9a97c" stroke="#5a5040" stroke-width="2"/>
+      <path d="M773 150 q-26 -10 -30 -38 q28 0 36 22 q8 -26 34 -30 q2 30 -22 42 q16 4 22 20 q-24 4 -40 -16z" fill="#7c9473"/>
+      <!-- wall art -->
+      <rect x="700" y="30" width="60" height="46" rx="3" fill="#d99a8a" stroke="#5a5040" stroke-width="2"/>
+    </svg>
+    <span class="hero-caption">Dormitory Record</span>
+  </div>
+
+  <div class="content-pad">
+
+  <div class="title-block">
+    <h1>Our Room — Ledger</h1>
+    <div class="sub">Meals · Food &amp; Rent · Due on the 10th</div>
+  </div>
+
+  <div class="section-head">
+    <span class="num">01</span><h2>Daily Meals</h2><span class="line"></span>
+  </div>
+
+  <div class="date-row">
+    <input type="date" id="dateInput"/>
+    <span class="day-total">Today's food spend: <b id="dayTotal">₹0</b></span>
+  </div>
+
+  <div class="table-card">
+  <table class="meal-table">
+    <thead>
+      <tr>
+        <th>Roommate</th>
+        <th>Morning<br><span style="font-weight:400">₹40</span></th>
+        <th>Afternoon<br><span style="font-weight:400">₹40</span></th>
+        <th>Night<br><span style="font-weight:400">₹40</span></th>
+        <th>Total</th>
+      </tr>
+    </thead>
+    <tbody id="mealBody"></tbody>
+  </table>
+  </div>
+
+  <div class="enter-row">
+    <button class="enter-btn" id="enterBtn">Enter</button>
+    <span class="enter-status" id="enterStatus">saved ✓</span>
+  </div>
+
+  <div class="day-summary" id="daySummary">
+    <div class="ds-title">Result for selected date</div>
+    <table id="daySummaryTable"></table>
+  </div>
+
+  <div class="section-head">
+    <span class="num">02</span><h2>Food &amp; Rent</h2><span class="line"></span>
+  </div>
+  <div class="section-note">₹2200 rent + ₹40/meal food · settled together, due on the 10th of each cycle</div>
+
+  <div class="month-nav">
+    <button id="prevMonth">◂</button>
+    <span id="monthLabel">10 Aug – 9 Sep 2026</span>
+    <button id="nextMonth">▸</button>
+    <span class="due-tag" id="dueTag">Due 10th</span>
+  </div>
+
+  <div class="rent-grid" id="rentGrid"></div>
+
+  <div class="section-head">
+    <span class="num">03</span><h2>Settlement Breakdown</h2><span class="line"></span>
+  </div>
+
+  <div class="table-card">
+  <table class="settle-table">
+    <thead>
+      <tr>
+        <th>Roommate</th>
+        <th>Meals eaten</th>
+        <th>Food (₹40/meal)</th>
+        <th>Rent</th>
+        <th>Total due</th>
+        <th style="text-align:center">Status</th>
+      </tr>
+    </thead>
+    <tbody id="settleBody"></tbody>
+  </table>
+  </div>
+
+  <div class="footnote">values save on this device when you tap Enter · food + rent are settled together on the 10th</div>
+
+  </div>
+</div>
+
+
+<script src="room.js"></script>    
+</body>
+</html>
+
