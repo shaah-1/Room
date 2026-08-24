@@ -5,14 +5,14 @@
   const RENT_PER_PERSON = 2200;
   const DUE_DAY = 10;
   const STORAGE_KEY = "dorm-ledger-data-v3";
-
+ 
   let data = { meals: {}, settlement: {} }; // meals[date][person]={m,a,n}; settlement[cycleKey][person]=bool paid
   let currentDate = new Date();
   let viewCycleStart = cycleStartForDate(new Date());
   let draft = null;
-
+ 
   function fmtDate(d){ return d.toISOString().slice(0,10); }
-
+ 
   // Billing cycle runs 10th of a month through 9th of the next month.
   function cycleStartForDate(d){
     let year = d.getFullYear(), month = d.getMonth(), day = d.getDate();
@@ -35,30 +35,46 @@
     const optsEnd = { month:'short', day:'numeric', year:'numeric' };
     return startDate.toLocaleDateString('default', optsStart) + " – " + end.toLocaleDateString('default', optsEnd);
   }
-
+ 
+  // Uses Claude's built-in storage when viewed inside claude.ai, and falls
+  // back to the browser's own localStorage when opened as a plain downloaded
+  // file (so it still remembers everything on this device/browser).
+  const hasClaudeStorage = (typeof window.storage !== 'undefined' && window.storage && typeof window.storage.get === 'function');
+ 
   async function load(){
     try{
-      const res = await window.storage.get(STORAGE_KEY, false);
-      if(res && res.value){
-        data = JSON.parse(res.value);
-        if(!data.meals) data.meals = {};
-        if(!data.settlement) data.settlement = {};
+      if(hasClaudeStorage){
+        const res = await window.storage.get(STORAGE_KEY, false);
+        if(res && res.value){
+          data = JSON.parse(res.value);
+        }
+      } else {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if(raw){ data = JSON.parse(raw); }
       }
+      if(!data.meals) data.meals = {};
+      if(!data.settlement) data.settlement = {};
     }catch(e){ /* nothing saved yet */ }
     render();
   }
-
+ 
   async function save(){
-    try{ await window.storage.set(STORAGE_KEY, JSON.stringify(data), false); }
+    try{
+      if(hasClaudeStorage){
+        await window.storage.set(STORAGE_KEY, JSON.stringify(data), false);
+      } else {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      }
+    }
     catch(e){ console.error("save failed", e); }
   }
-
+ 
   function blankDay(){
     const d = {};
     PEOPLE.forEach(p => d[p] = { m:false, a:false, n:false });
     return d;
   }
-
+ 
   function ensureCycleSettlement(cKey){
     if(!data.settlement[cKey]){
       data.settlement[cKey] = {};
@@ -66,24 +82,24 @@
     }
     return data.settlement[cKey];
   }
-
+ 
   function loadDraftForDate(dateStr){
     const saved = data.meals[dateStr];
     draft = saved ? JSON.parse(JSON.stringify(saved)) : blankDay();
   }
-
+ 
   function renderMealTable(){
     const dateStr = document.getElementById('dateInput').value;
     if(!draft) loadDraftForDate(dateStr);
     const tbody = document.getElementById('mealBody');
     tbody.innerHTML = "";
     let dayTotal = 0;
-
+ 
     PEOPLE.forEach(person => {
       const meals = draft[person];
       const rowTotal = (meals.m?1:0)+(meals.a?1:0)+(meals.n?1:0);
       dayTotal += rowTotal * MEAL_PRICE;
-
+ 
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td class="name-cell">${person}<span class="role">roommate</span></td>
@@ -94,9 +110,9 @@
       `;
       tbody.appendChild(tr);
     });
-
+ 
     document.getElementById('dayTotal').textContent = "₹" + dayTotal;
-
+ 
     tbody.querySelectorAll('input[type=checkbox]').forEach(cb => {
       cb.addEventListener('change', (e) => {
         const person = e.target.dataset.person;
@@ -105,20 +121,20 @@
         renderMealTable();
       });
     });
-
+ 
     document.getElementById('enterStatus').classList.remove('show');
   }
-
+ 
   function renderDaySummary(){
     const dateStr = document.getElementById('dateInput').value;
     const saved = data.meals[dateStr];
     const table = document.getElementById('daySummaryTable');
-
+ 
     if(!saved){
       table.innerHTML = `<tr><td colspan="2" style="font-family:'IBM Plex Mono',monospace;color:var(--ink-soft)">Nothing entered for this date yet — tick meals above and tap Enter.</td></tr>`;
       return;
     }
-
+ 
     let rows = "";
     let grand = 0;
     PEOPLE.forEach(person => {
@@ -132,7 +148,7 @@
     rows += `<tr class="ds-grand"><td>Day total</td><td>₹${grand}</td></tr>`;
     table.innerHTML = rows;
   }
-
+ 
   function monthAggregates(cKey){
     const owed = {}; const eaten = {};
     PEOPLE.forEach(p => { owed[p]=0; eaten[p]=0; });
@@ -149,14 +165,14 @@
     });
     return { owed, eaten };
   }
-
+ 
   function renderRentGrid(){
     const cKey = cycleKeyFromStart(viewCycleStart);
     const monthSettle = ensureCycleSettlement(cKey);
     const { owed } = monthAggregates(cKey);
-
+ 
     document.getElementById('monthLabel').textContent = cycleLabel(viewCycleStart);
-
+ 
     const grid = document.getElementById('rentGrid');
     grid.innerHTML = "";
     PEOPLE.forEach(person => {
@@ -183,14 +199,14 @@
       });
     });
   }
-
+ 
   function renderSettlement(){
     const cKey = cycleKeyFromStart(viewCycleStart);
     const monthSettle = ensureCycleSettlement(cKey);
     const { owed, eaten } = monthAggregates(cKey);
     const tbody = document.getElementById('settleBody');
     tbody.innerHTML = "";
-
+ 
     PEOPLE.forEach(person => {
       const total = owed[person] + RENT_PER_PERSON;
       const paid = monthSettle[person];
@@ -206,14 +222,14 @@
       tbody.appendChild(tr);
     });
   }
-
+ 
   function render(){
     renderMealTable();
     renderDaySummary();
     renderRentGrid();
     renderSettlement();
   }
-
+ 
   const dateInput = document.getElementById('dateInput');
   dateInput.value = fmtDate(currentDate);
   dateInput.addEventListener('change', () => {
@@ -221,7 +237,7 @@
     renderMealTable();
     renderDaySummary();
   });
-
+ 
   document.getElementById('enterBtn').addEventListener('click', () => {
     const dateStr = dateInput.value;
     data.meals[dateStr] = JSON.parse(JSON.stringify(draft));
@@ -233,7 +249,7 @@
     status.classList.add('show');
     setTimeout(() => status.classList.remove('show'), 1800);
   });
-
+ 
   document.getElementById('prevMonth').addEventListener('click', () => {
     viewCycleStart = new Date(viewCycleStart.getFullYear(), viewCycleStart.getMonth()-1, DUE_DAY);
     renderRentGrid();
@@ -244,6 +260,6 @@
     renderRentGrid();
     renderSettlement();
   });
-
+ 
   load();
 })();
