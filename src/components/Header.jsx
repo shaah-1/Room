@@ -1,15 +1,17 @@
 import React, { memo } from 'react';
 import {
-  Lock,
   ShieldCheck,
   Settings2,
   LogOut,
-  LogIn,
   Sun,
   Moon,
   ChevronLeft,
   ChevronRight,
   User,
+  UtensilsCrossed,
+  Receipt,
+  PieChart,
+  CheckCircle2,
 } from 'lucide-react';
 import { formatCurrency } from '../utils/cycle.js';
 
@@ -18,7 +20,6 @@ export const TopBar = memo(function TopBar({
   user,
   theme,
   onToggleTheme,
-  onOpenAuth,
   onOpenManage,
   onLogout,
 }) {
@@ -52,7 +53,7 @@ export const TopBar = memo(function TopBar({
             {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
 
-          {user ? (
+          {user && (
             <>
               <span className={`mode-pill ${isAdmin ? 'admin' : 'member'}`}>
                 <span className="mode-dot" />
@@ -60,24 +61,13 @@ export const TopBar = memo(function TopBar({
                 <span className="mode-name">{user.displayName}</span>
               </span>
               {isAdmin && (
-                <button className="btn btn-ghost btn-sm" onClick={onOpenManage}>
+                <button className="btn btn-ghost btn-sm" onClick={onOpenManage} aria-label="Manage">
                   <Settings2 size={13} />
                   <span className="hide-xs">Manage</span>
                 </button>
               )}
               <button className="icon-btn" onClick={onLogout} title="Sign out" aria-label="Sign out">
                 <LogOut size={14} />
-              </button>
-            </>
-          ) : (
-            <>
-              <span className="mode-pill hide-xs">
-                <Lock size={11} />
-                View only
-              </span>
-              <button className="btn btn-primary btn-sm" onClick={onOpenAuth}>
-                <LogIn size={13} />
-                Sign In
               </button>
             </>
           )}
@@ -161,5 +151,37 @@ export const HeroCard = memo(function HeroCard({
         </div>
       </div>
     </section>
+  );
+});
+
+const PAGES = [
+  { id: 'meals', label: 'Meals', shortLabel: 'Meals', Icon: UtensilsCrossed },
+  { id: 'bills', label: 'Bills & Rent', shortLabel: 'Bills', Icon: Receipt },
+  { id: 'spending', label: 'Spending', shortLabel: 'Spending', Icon: PieChart },
+  { id: 'settlement', label: 'Settlement', shortLabel: 'Settle', Icon: CheckCircle2 },
+];
+
+export const PageNav = memo(function PageNav({ activePage, onSelectPage }) {
+  return (
+    <nav className="page-nav" aria-label="Ledger sections">
+      <div className="page-nav-inner">
+        {PAGES.map(({ id, label, shortLabel, Icon }) => {
+          const active = activePage === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              className={`page-nav-btn ${active ? 'active' : ''}`}
+              onClick={() => onSelectPage(id)}
+              aria-current={active ? 'page' : undefined}
+            >
+              <Icon size={16} />
+              <span className="nav-label-desktop">{label}</span>
+              <span className="nav-label-mobile">{shortLabel}</span>
+            </button>
+          );
+        })}
+      </div>
+    </nav>
   );
 });

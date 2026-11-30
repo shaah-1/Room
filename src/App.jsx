@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { api, getCachedLedger, setCachedLedger } from './api.js';
-import { TopBar, HeroCard } from './components/Header.jsx';
+import { TopBar, HeroCard, PageNav } from './components/Header.jsx';
+import { AuthGate } from './components/AuthGate.jsx';
 import { DailyMeals } from './components/DailyMeals.jsx';
 import { CycleRentGrid } from './components/CycleRentGrid.jsx';
 import { PersonSpending } from './components/PersonSpending.jsx';
@@ -13,16 +14,20 @@ import {
   formatLocalDate,
 } from './utils/cycle.js';
 
-const AuthModal = lazy(() =>
-  import('./components/AuthModal.jsx').then((m) => ({ default: m.AuthModal }))
-);
 const AdminPanelModal = lazy(() =>
   import('./components/AdminPanelModal.jsx').then((m) => ({ default: m.AdminPanelModal }))
 );
 
+const VALID_PAGES = new Set(['meals', 'bills', 'spending', 'settlement']);
+
+function getInitialPage() {
+  const hash = window.location.hash.replace('#', '');
+  return VALID_PAGES.has(hash) ? hash : 'meals';
+}
+
 export default function App() {
   const [snapshot, setSnapshot] = useState(() => getCachedLedger());
-  const [loading, setLoading] = useState(() => !getCachedLedger());
+  const [authResolved, setAuthResolved] = useState(false);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
 
@@ -32,10 +37,9 @@ export default function App() {
     return 'light';
   });
 
+  const [activePage, setActivePage] = useState(getInitialPage);
   const [selectedDate, setSelectedDate] = useState(() => formatLocalDate(new Date()));
   const [cycleOffset, setCycleOffset] = useState(0);
-
-  const [showAuth, setShowAuth] = useState(false);
   const [showManage, setShowManage] = useState(false);
 
   useEffect(() => {
@@ -44,17 +48,31 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    const onHash = () => setActivePage(getInitialPage());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const handleSelectPage = useCallback((pageId) => {
+    setActivePage(pageId);
+    if (window.location.hash !== `#${pageId}`) {
+      window.history.replaceState(null, '', `#${pageId}`);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
     api
       .getLedger()
       .then((data) => {
         setSnapshot(data);
-        setLoading(false);
+        setAuthResolved(true);
       })
       .catch((err) => {
         if (!getCachedLedger()) {
           setError(err.message || 'Unable to connect to ledger database.');
         }
-        setLoading(false);
+        setAuthResolved(true);
       });
   }, []);
 
@@ -245,14 +263,22 @@ export default function App() {
     setSnapshot((prev) =>
       prev ? { ...prev, user: res.user, admin: res.user?.isAdmin ? res.user : null } : prev
     );
-  }, []);
+    if (!snapshot) {
+      const fresh = await api.getLedger();
+      setSnapshot(fresh);
+    }
+  }, [snapshot]);
 
   const handleRegister = useCallback(async (payload) => {
     const res = await api.register(payload);
     setSnapshot((prev) =>
       prev ? { ...prev, user: res.user, admin: res.user?.isAdmin ? res.user : null } : prev
     );
-  }, []);
+    if (!snapshot) {
+      const fresh = await api.getLedger();
+      setSnapshot(fresh);
+    }
+  }, [snapshot]);
 
   const handleLogout = useCallback(async () => {
     await api.logout();
@@ -405,9 +431,9 @@ export default function App() {
     [snapshot, activeUser]
   );
 
-  if (loading) {
+  if (!authResolved && !snapshot) {
     return (
-      <div className="page-shell" style={{ textAlign: 'center', paddingTop: 110 }}>
+      <div className="page-shell" style={{ textAlign: 'center', paddingTop: 120 }}>
         <span className="mono" style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
           Loading room ledger…
         </span>
@@ -415,33 +441,63 @@ export default function App() {
     );
   }
 
-  if (error || !snapshot) {
+  if (error && !snapshot) {
     return (
       <div className="page-shell" style={{ paddingTop: 70 }}>
-        <div className="error-box">{error || 'Could not load ledger.'}</div>
+        <div className="error-box">{error}</div>
+      </div>
+    );
+  }
+
+  // Require login / registration first when user is not signed in
+  if (authResolved && !activeUser) {
+    return (
+      <AuthGate
+        settings={settings}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+        showDefaultHint={settings.defaultPinActive}
+      />
+    );
+  }
+
+  if (!authResolved) {
+    return (
+      <div className="page-shell" style={{ textAlign: 'center', paddingTop: 120 }}>
+        <span className="mono" style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
+          Verifying session…
+        </span>
       </div>
     );
   }
 
   return (
-    <div>
+    <div className="app-layout">
       <TopBar
         settings={settings}
         user={activeUser}
         theme={theme}
         onToggleTheme={handleToggleTheme}
-        onOpenAuth={() => setShowAuth(true)}
         onOpenManage={() => setShowManage(true)}
         onLogout={handleLogout}
       />
 
-      <main className="page-shell">
+      <main className="page-shell with-bottom-nav">
         {actionError && <div className="error-box">{actionError}</div>}
 
-        {activeUser && !isAdmin && (
-          <div className="notice-banner" style={{ background: 'var(--bg-subtle)', borderColor: 'var(--border)', color: 'var(--ink-secondary)' }}>
+        {!isAdmin && (
+          <div
+            className="notice-banner"
+            style={{
+              background: 'var(--bg-subtle)',
+              borderColor: 'var(--border)',
+              color: 'var(--ink-secondary)',
+            }}
+          >
             <span>
-              Signed in as <strong>{activeUser.displayName}</strong> (read-only member). Ask a room admin to grant edit access in <strong>Manage → Members &amp; Admins</strong>.
+              Signed in as <strong>{activeUser.displayName}</strong> (read-only). Ask an admin to grant edit access in <strong>Manage → Members &amp; Admins</strong>.
             </span>
           </div>
         )}
@@ -465,56 +521,55 @@ export default function App() {
           summary={summary}
         />
 
-        <DailyMeals
-          roommates={snapshot.roommates}
-          mealsByDate={snapshot.meals}
-          mealPrice={settings.mealPrice}
-          selectedDate={selectedDate}
-          onChangeDate={setSelectedDate}
-          cycleStartStr={startStr}
-          cycleEndStr={endStr}
-          isAdmin={isAdmin}
-          onSaveDay={handleSaveDay}
-        />
+        <PageNav activePage={activePage} onSelectPage={handleSelectPage} />
 
-        <CycleRentGrid
-          dueDay={settings.dueDay}
-          rows={rows}
-          roommates={snapshot.roommates}
-          extraExpenses={snapshot.extraExpenses}
-          isAdmin={isAdmin}
-          onTogglePaid={handleTogglePaid}
-          onAddExpense={handleAddExpense}
-          onDeleteExpense={handleDeleteExpense}
-          cycleKey={cycleKey}
-        />
+        {activePage === 'meals' && (
+          <DailyMeals
+            roommates={snapshot.roommates}
+            mealsByDate={snapshot.meals}
+            mealPrice={settings.mealPrice}
+            selectedDate={selectedDate}
+            onChangeDate={setSelectedDate}
+            cycleStartStr={startStr}
+            cycleEndStr={endStr}
+            isAdmin={isAdmin}
+            onSaveDay={handleSaveDay}
+          />
+        )}
 
-        <PersonSpending rows={rows} mealPrice={settings.mealPrice} />
+        {activePage === 'bills' && (
+          <CycleRentGrid
+            dueDay={settings.dueDay}
+            rows={rows}
+            roommates={snapshot.roommates}
+            extraExpenses={snapshot.extraExpenses}
+            isAdmin={isAdmin}
+            onTogglePaid={handleTogglePaid}
+            onAddExpense={handleAddExpense}
+            onDeleteExpense={handleDeleteExpense}
+            cycleKey={cycleKey}
+          />
+        )}
 
-        <SettlementTable rows={rows} mealPrice={settings.mealPrice} summary={summary} />
+        {activePage === 'spending' && (
+          <PersonSpending rows={rows} mealPrice={settings.mealPrice} />
+        )}
+
+        {activePage === 'settlement' && (
+          <SettlementTable rows={rows} mealPrice={settings.mealPrice} summary={summary} />
+        )}
 
         <footer className="footer">
           <span>Supabase Postgres · shared ledger</span>
           <span>
             {isAdmin
               ? `Admin · ${activeUser.displayName}`
-              : activeUser
-              ? `Member · ${activeUser.displayName}`
-              : 'Read-only · Sign in to edit'}
+              : `Member · ${activeUser.displayName}`}
           </span>
         </footer>
       </main>
 
       <Suspense fallback={null}>
-        {showAuth && (
-          <AuthModal
-            onClose={() => setShowAuth(false)}
-            onLogin={handleLogin}
-            onRegister={handleRegister}
-            showDefaultHint={settings.defaultPinActive}
-          />
-        )}
-
         {showManage && isAdmin && (
           <AdminPanelModal
             onClose={() => setShowManage(false)}
