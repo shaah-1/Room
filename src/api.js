@@ -1,6 +1,6 @@
 import { supabase, SUPABASE_URL, SUPABASE_KEY } from './lib/supabase.js';
 
-const CACHE_KEY = 'room-ledger-swr-v1';
+const CACHE_KEY = 'room-ledger-swr-v2';
 
 function mapAdminRow(row) {
   if (!row) return null;
@@ -14,13 +14,17 @@ function mapAdminRow(row) {
   };
 }
 
+export function normalizePhone(phone) {
+  return String(phone || '').replace(/\D/g, '');
+}
+
 export function getCachedLedger() {
   try {
     const raw = window.localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || !parsed.roommates || !parsed.settings) return null;
-    return { ...parsed, admin: null };
+    return { ...parsed, user: null, admin: null };
   } catch {
     return null;
   }
@@ -29,56 +33,80 @@ export function getCachedLedger() {
 export function setCachedLedger(snapshot) {
   try {
     if (!snapshot) return;
-    const { admin: _ignored, ...publicPart } = snapshot;
+    const { admin: _a, user: _u, ...publicPart } = snapshot;
     window.localStorage.setItem(CACHE_KEY, JSON.stringify(publicPart));
   } catch {
     // ignore quota errors
   }
 }
 
-async function getCurrentAdmin() {
+async function getCurrentUser() {
   const {
     data: { session },
   } = await supabase.auth.getSession();
   if (!session?.user) return null;
 
-  const { data, error } = await supabase
-    .from('room_admins')
-    .select('id, user_id, username, display_name, role, created_at')
-    .eq('user_id', session.user.id)
-    .maybeSingle();
+  const [adminRes, profileRes] = await Promise.all([
+    supabase
+      .from('room_admins')
+      .select('id, user_id, username, display_name, role, created_at')
+      .eq('user_id', session.user.id)
+      .maybeSingle(),
+    supabase
+      .from('room_profiles')
+      .select('id, user_id, full_name, phone, created_at')
+      .eq('user_id', session.user.id)
+      .maybeSingle(),
+  ]);
 
-  if (error || !data) return null;
-  return mapAdminRow(data);
+  const adminRow = adminRes.data;
+  const profileRow = profileRes.data;
+
+  if (!adminRow && !profileRow) return null;
+
+  return {
+    userId: session.user.id,
+    email: session.user.email,
+    displayName: adminRow?.display_name || profileRow?.full_name || 'Member',
+    phone: profileRow?.phone || null,
+    username: adminRow?.username || null,
+    isAdmin: Boolean(adminRow),
+    adminId: adminRow?.id || null,
+    role: adminRow ? adminRow.role : 'member',
+  };
 }
 
 async function requireActor() {
-  const admin = await getCurrentAdmin();
-  if (!admin) throw new Error('Admin sign-in required.');
-  return admin;
+  const user = await getCurrentUser();
+  if (!user || !user.isAdmin) throw new Error('Admin sign-in required.');
+  return user;
 }
 
-async function callManageAdmins(payload) {
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  if (!session?.access_token) {
-    throw new Error('Admin sign-in required.');
+async function callManageAdmins(payload, requireAuth = true) {
+  const headers = {
+    'Content-Type': 'application/json',
+    apikey: SUPABASE_KEY,
+  };
+
+  if (requireAuth) {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session?.access_token) {
+      throw new Error('Admin sign-in required.');
+    }
+    headers.Authorization = `Bearer ${session.access_token}`;
   }
 
   const res = await fetch(`${SUPABASE_URL}/functions/v1/manage-admins`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: SUPABASE_KEY,
-      Authorization: `Bearer ${session.access_token}`,
-    },
+    headers,
     body: JSON.stringify(payload),
   });
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || 'Admin operation failed.');
+    throw new Error(data.error || 'Request failed.');
   }
   return data;
 }
@@ -92,8 +120,8 @@ function logAuditAsync(actor, action, details = '') {
 
 export const api = {
   async getLedger() {
-    const [admin, settingsRes, roommatesRes, mealsRes, settleRes, extrasRes] = await Promise.all([
-      getCurrentAdmin(),
+    const [user, settingsRes, roommatesRes, mealsRes, settleRes, extrasRes] = await Promise.all([
+      getCurrentUser(),
       supabase.from('room_settings').select('key, value'),
       supabase
         .from('room_roommates')
@@ -181,7 +209,8 @@ export const api = {
       meals,
       settlements,
       extraExpenses,
-      admin,
+      user,
+      admin: user?.isAdmin ? user : null,
     };
     setCachedLedger(snapshot);
     return snapshot;
@@ -192,7 +221,7 @@ export const api = {
       .from('room_audit_log')
       .select('id, actor, action, details, created_at')
       .order('id', { ascending: false })
-      .limit(40);
+      .limit(60);
     if (error) throw new Error(error.message);
     return {
       logs: (data || []).map((l) => ({
@@ -205,20 +234,54 @@ export const api = {
     };
   },
 
-  async login(username, password) {
-    const clean = String(username || '').trim().toLowerCase();
-    const email = clean.includes('@') ? clean : `${clean}@room-ledger.local`;
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-      throw new Error('Invalid admin username or passcode.');
+  async login(identifier, password) {
+    const raw = String(identifier || '').trim();
+    const digits = normalizePhone(raw);
+    const isPhoneInput = /^[\d\s+\-()]+$/.test(raw) && digits.length >= 8;
+
+    let email;
+    if (raw.includes('@')) {
+      email = raw.toLowerCase();
+    } else if (isPhoneInput) {
+      email = `u_${digits}@room-ledger.local`;
+    } else {
+      email = `${raw.toLowerCase()}@room-ledger.local`;
     }
 
-    const admin = await getCurrentAdmin();
-    if (!admin) {
-      await supabase.auth.signOut();
-      throw new Error('This account does not have room admin access.');
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      throw new Error('Invalid phone number/username or passcode.');
     }
-    return { admin };
+
+    const user = await getCurrentUser();
+    if (!user) {
+      await supabase.auth.signOut();
+      throw new Error('Account profile not found.');
+    }
+    return { user };
+  },
+
+  async register({ fullName, phone, password }) {
+    const res = await callManageAdmins(
+      {
+        action: 'register',
+        fullName: String(fullName || '').trim(),
+        phone,
+        password,
+      },
+      false
+    );
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email: res.email,
+      password,
+    });
+    if (error) {
+      throw new Error('Registered, but sign-in failed. Please try signing in.');
+    }
+
+    const user = await getCurrentUser();
+    return { user };
   },
 
   async logout() {
@@ -226,8 +289,8 @@ export const api = {
     return { ok: true };
   },
 
-  async saveMeals(date, entries, adminHint) {
-    const admin = adminHint || (await requireActor());
+  async saveMeals(date, entries, actorHint) {
+    const actor = actorHint?.isAdmin ? actorHint : await requireActor();
     const now = new Date().toISOString();
     const rows = Object.entries(entries).map(([roommateIdStr, slots]) => ({
       date,
@@ -236,7 +299,7 @@ export const api = {
       afternoon: Boolean(slots.a),
       night: Boolean(slots.n),
       updated_at: now,
-      updated_by: admin.displayName,
+      updated_by: actor.displayName,
     }));
 
     const { error } = await supabase
@@ -244,12 +307,12 @@ export const api = {
       .upsert(rows, { onConflict: 'date,roommate_id' });
     if (error) throw new Error(error.message);
 
-    logAuditAsync(admin.displayName, 'Updated daily meals', `Date ${date}`);
-    return { now, updatedBy: admin.displayName };
+    logAuditAsync(actor.displayName, 'Updated daily meals', `Date ${date}`);
+    return { now, updatedBy: actor.displayName };
   },
 
-  async toggleSettlement(cycleKey, roommateId, paid, personName = '', adminHint) {
-    const admin = adminHint || (await requireActor());
+  async toggleSettlement(cycleKey, roommateId, paid, personName = '', actorHint) {
+    const actor = actorHint?.isAdmin ? actorHint : await requireActor();
     const paidAt = paid ? new Date().toISOString() : null;
     const { error } = await supabase
       .from('room_settlements')
@@ -259,22 +322,22 @@ export const api = {
           roommate_id: Number(roommateId),
           paid: Boolean(paid),
           paid_at: paidAt,
-          updated_by: admin.displayName,
+          updated_by: actor.displayName,
         },
         { onConflict: 'cycle_key,roommate_id' }
       );
     if (error) throw new Error(error.message);
 
     logAuditAsync(
-      admin.displayName,
+      actor.displayName,
       paid ? 'Marked settled' : 'Marked due',
       `${personName || `Roommate #${roommateId}`} (${cycleKey})`
     );
-    return { paidAt, updatedBy: admin.displayName };
+    return { paidAt, updatedBy: actor.displayName };
   },
 
-  async addExpense({ cycleKey, title, amount, category, splitAmong, paidBy }, adminHint) {
-    const admin = adminHint || (await requireActor());
+  async addExpense({ cycleKey, title, amount, category, splitAmong, paidBy }, actorHint) {
+    const actor = actorHint?.isAdmin ? actorHint : await requireActor();
     const numAmount = Math.round(Number(amount));
     const cleanCategory = String(category || 'Utilities').trim() || 'Utilities';
     const cleanSplit =
@@ -291,14 +354,14 @@ export const api = {
         category: cleanCategory,
         split_among: cleanSplit,
         paid_by: paidBy ? String(paidBy).trim() : null,
-        created_by: admin.displayName,
+        created_by: actor.displayName,
       })
       .select('id, cycle_key, title, amount, category, split_among, paid_by, created_at, created_by')
       .single();
     if (error) throw new Error(error.message);
 
     logAuditAsync(
-      admin.displayName,
+      actor.displayName,
       'Added room expense',
       `${title} [${cleanCategory}] (₹${numAmount}, ${cycleKey})`
     );
@@ -316,16 +379,16 @@ export const api = {
     };
   },
 
-  async deleteExpense(id, adminHint) {
-    const admin = adminHint || (await requireActor());
+  async deleteExpense(id, actorHint) {
+    const actor = actorHint?.isAdmin ? actorHint : await requireActor();
     const { error } = await supabase.from('room_extra_expenses').delete().eq('id', Number(id));
     if (error) throw new Error(error.message);
 
-    logAuditAsync(admin.displayName, 'Removed room expense', `Expense #${id}`);
+    logAuditAsync(actor.displayName, 'Removed room expense', `Expense #${id}`);
   },
 
   async addRoommate({ name, roleLabel, customRent }) {
-    const admin = await requireActor();
+    const actor = await requireActor();
     const cleanName = String(name || '').trim();
     if (!cleanName) throw new Error('Roommate name is required.');
 
@@ -348,12 +411,12 @@ export const api = {
     });
     if (error) throw new Error(error.message);
 
-    logAuditAsync(admin.displayName, 'Added roommate', cleanName);
+    logAuditAsync(actor.displayName, 'Added roommate', cleanName);
     return this.getLedger();
   },
 
   async updateRoommate(id, payload) {
-    const admin = await requireActor();
+    const actor = await requireActor();
     const patch = {};
     if (payload.name !== undefined) patch.name = String(payload.name).trim();
     if (payload.roleLabel !== undefined) patch.role_label = String(payload.roleLabel).trim() || 'Roommate';
@@ -368,12 +431,12 @@ export const api = {
     const { error } = await supabase.from('room_roommates').update(patch).eq('id', Number(id));
     if (error) throw new Error(error.message);
 
-    logAuditAsync(admin.displayName, 'Updated roommate', patch.name || `ID ${id}`);
+    logAuditAsync(actor.displayName, 'Updated roommate', patch.name || `ID ${id}`);
     return this.getLedger();
   },
 
   async deleteRoommate(id) {
-    const admin = await requireActor();
+    const actor = await requireActor();
     const { count } = await supabase
       .from('room_roommates')
       .select('id', { count: 'exact', head: true });
@@ -384,12 +447,12 @@ export const api = {
     const { error } = await supabase.from('room_roommates').delete().eq('id', Number(id));
     if (error) throw new Error(error.message);
 
-    logAuditAsync(admin.displayName, 'Removed roommate', `ID ${id}`);
+    logAuditAsync(actor.displayName, 'Removed roommate', `ID ${id}`);
     return this.getLedger();
   },
 
   async updateSettings({ roomTitle, roomSubtitle, mealPrice, rentPerPerson, dueDay }) {
-    const admin = await requireActor();
+    const actor = await requireActor();
     const updates = [];
     if (roomTitle !== undefined) {
       updates.push({ key: 'room_title', value: String(roomTitle).trim() || 'Our Room — Ledger' });
@@ -412,13 +475,55 @@ export const api = {
       .upsert(updates, { onConflict: 'key' });
     if (error) throw new Error(error.message);
 
-    logAuditAsync(admin.displayName, 'Updated room settings', 'Rates & cycle configuration');
+    logAuditAsync(actor.displayName, 'Updated room settings', 'Rates & cycle configuration');
     return this.getLedger();
   },
 
   async getAdmins() {
     const data = await callManageAdmins({ action: 'list' });
     return { admins: (data.admins || []).map(mapAdminRow) };
+  },
+
+  async getMembersAndAdmins() {
+    const data = await callManageAdmins({ action: 'list-members' });
+    return {
+      members: (data.members || []).map((m) => ({
+        id: m.id,
+        userId: m.user_id,
+        fullName: m.full_name,
+        phone: m.phone,
+        createdAt: m.created_at,
+      })),
+      admins: (data.admins || []).map(mapAdminRow),
+    };
+  },
+
+  async promoteMember(userId) {
+    const data = await callManageAdmins({ action: 'promote', userId });
+    return {
+      members: (data.members || []).map((m) => ({
+        id: m.id,
+        userId: m.user_id,
+        fullName: m.full_name,
+        phone: m.phone,
+        createdAt: m.created_at,
+      })),
+      admins: (data.admins || []).map(mapAdminRow),
+    };
+  },
+
+  async demoteAdmin(userId) {
+    const data = await callManageAdmins({ action: 'demote', userId });
+    return {
+      members: (data.members || []).map((m) => ({
+        id: m.id,
+        userId: m.user_id,
+        fullName: m.full_name,
+        phone: m.phone,
+        createdAt: m.created_at,
+      })),
+      admins: (data.admins || []).map(mapAdminRow),
+    };
   },
 
   async addAdmin({ username, displayName, password }) {
@@ -432,10 +537,9 @@ export const api = {
   },
 
   async changePassword(currentPassword, newPassword) {
-    const admin = await requireActor();
-    const email = `${admin.username}@room-ledger.local`;
+    const actor = await requireActor();
     const { error: verifyErr } = await supabase.auth.signInWithPassword({
-      email,
+      email: actor.email,
       password: currentPassword,
     });
     if (verifyErr) {
@@ -455,7 +559,7 @@ export const api = {
   },
 
   async importLegacy(legacyData) {
-    const admin = await requireActor();
+    const actor = await requireActor();
     const { data: roommates, error: rmErr } = await supabase
       .from('room_roommates')
       .select('id, name');
@@ -479,7 +583,7 @@ export const api = {
             afternoon: Boolean(slots.a),
             night: Boolean(slots.n),
             updated_at: now,
-            updated_by: admin.displayName,
+            updated_by: actor.displayName,
           });
         }
         importedDays += 1;
@@ -506,7 +610,7 @@ export const api = {
             roommate_id: rid,
             paid: Boolean(paid),
             paid_at: paid ? now : null,
-            updated_by: admin.displayName,
+            updated_by: actor.displayName,
           });
           importedSettlements += 1;
         }
@@ -521,7 +625,7 @@ export const api = {
     }
 
     logAuditAsync(
-      admin.displayName,
+      actor.displayName,
       'Imported browser data',
       `${importedDays} days, ${importedSettlements} settlement records`
     );

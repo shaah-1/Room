@@ -9,18 +9,21 @@ import {
   Moon,
   ChevronLeft,
   ChevronRight,
+  User,
 } from 'lucide-react';
 import { formatCurrency } from '../utils/cycle.js';
 
 export const TopBar = memo(function TopBar({
   settings,
-  admin,
+  user,
   theme,
   onToggleTheme,
-  onOpenLogin,
+  onOpenAuth,
   onOpenManage,
   onLogout,
 }) {
+  const isAdmin = Boolean(user?.isAdmin);
+
   return (
     <header className="topbar">
       <div className="topbar-inner">
@@ -49,30 +52,32 @@ export const TopBar = memo(function TopBar({
             {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
 
-          {admin ? (
+          {user ? (
             <>
-              <span className="mode-pill admin">
+              <span className={`mode-pill ${isAdmin ? 'admin' : 'member'}`}>
                 <span className="mode-dot" />
-                <ShieldCheck size={12} />
-                {admin.displayName}
+                {isAdmin ? <ShieldCheck size={12} /> : <User size={12} />}
+                <span className="mode-name">{user.displayName}</span>
               </span>
-              <button className="btn btn-ghost btn-sm" onClick={onOpenManage}>
-                <Settings2 size={13} />
-                Manage
-              </button>
-              <button className="btn btn-ghost btn-sm" onClick={onLogout} title="Sign out">
-                <LogOut size={13} />
+              {isAdmin && (
+                <button className="btn btn-ghost btn-sm" onClick={onOpenManage}>
+                  <Settings2 size={13} />
+                  <span className="hide-xs">Manage</span>
+                </button>
+              )}
+              <button className="icon-btn" onClick={onLogout} title="Sign out" aria-label="Sign out">
+                <LogOut size={14} />
               </button>
             </>
           ) : (
             <>
-              <span className="mode-pill">
+              <span className="mode-pill hide-xs">
                 <Lock size={11} />
                 View only
               </span>
-              <button className="btn btn-primary btn-sm" onClick={onOpenLogin}>
+              <button className="btn btn-primary btn-sm" onClick={onOpenAuth}>
                 <LogIn size={13} />
-                Admin
+                Sign In
               </button>
             </>
           )}
@@ -82,11 +87,17 @@ export const TopBar = memo(function TopBar({
   );
 });
 
-export const HeroCard = memo(function HeroCard({ settings, cycleLabelText, onPrevCycle, onNextCycle, summary }) {
+export const HeroCard = memo(function HeroCard({
+  settings,
+  cycleLabelText,
+  onPrevCycle,
+  onNextCycle,
+  summary,
+}) {
   return (
     <section className="hero-header">
       <div className="hero-top-row">
-        <div>
+        <div style={{ minWidth: 0 }}>
           <div className="hero-eyebrow">
             <span>{settings.roomSubtitle}</span>
             <span>·</span>
@@ -98,7 +109,7 @@ export const HeroCard = memo(function HeroCard({ settings, cycleLabelText, onPre
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div className="cycle-switcher-wrap">
           <div className="cycle-switcher">
             <button
               type="button"

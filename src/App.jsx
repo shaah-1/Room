@@ -13,8 +13,8 @@ import {
   formatLocalDate,
 } from './utils/cycle.js';
 
-const AdminLoginModal = lazy(() =>
-  import('./components/AdminLoginModal.jsx').then((m) => ({ default: m.AdminLoginModal }))
+const AuthModal = lazy(() =>
+  import('./components/AuthModal.jsx').then((m) => ({ default: m.AuthModal }))
 );
 const AdminPanelModal = lazy(() =>
   import('./components/AdminPanelModal.jsx').then((m) => ({ default: m.AdminPanelModal }))
@@ -35,7 +35,7 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState(() => formatLocalDate(new Date()));
   const [cycleOffset, setCycleOffset] = useState(0);
 
-  const [showLogin, setShowLogin] = useState(false);
+  const [showAuth, setShowAuth] = useState(false);
   const [showManage, setShowManage] = useState(false);
 
   useEffect(() => {
@@ -240,23 +240,35 @@ export default function App() {
   const handlePrevCycle = useCallback(() => setCycleOffset((c) => c - 1), []);
   const handleNextCycle = useCallback(() => setCycleOffset((c) => c + 1), []);
 
-  const handleLogin = useCallback(async (username, password) => {
-    const res = await api.login(username, password);
-    setSnapshot((prev) => (prev ? { ...prev, admin: res.admin } : prev));
+  const handleLogin = useCallback(async (identifier, password) => {
+    const res = await api.login(identifier, password);
+    setSnapshot((prev) =>
+      prev ? { ...prev, user: res.user, admin: res.user?.isAdmin ? res.user : null } : prev
+    );
+  }, []);
+
+  const handleRegister = useCallback(async (payload) => {
+    const res = await api.register(payload);
+    setSnapshot((prev) =>
+      prev ? { ...prev, user: res.user, admin: res.user?.isAdmin ? res.user : null } : prev
+    );
   }, []);
 
   const handleLogout = useCallback(async () => {
     await api.logout();
     setShowManage(false);
-    setSnapshot((prev) => (prev ? { ...prev, admin: null } : prev));
+    setSnapshot((prev) => (prev ? { ...prev, user: null, admin: null } : prev));
   }, []);
+
+  const activeUser = snapshot?.user || snapshot?.admin || null;
+  const isAdmin = Boolean(activeUser?.isAdmin);
 
   const handleSaveDay = useCallback(
     async (date, entries) => {
       setActionError('');
       const prevSnap = snapshot;
       const now = new Date().toISOString();
-      const updatedBy = snapshot?.admin?.displayName || 'Admin';
+      const updatedBy = activeUser?.displayName || 'Admin';
 
       setSnapshot((prev) => {
         if (!prev) return prev;
@@ -279,7 +291,7 @@ export default function App() {
       });
 
       try {
-        await api.saveMeals(date, entries, snapshot?.admin);
+        await api.saveMeals(date, entries, activeUser);
       } catch (err) {
         setSnapshot(prevSnap);
         setCachedLedger(prevSnap);
@@ -287,7 +299,7 @@ export default function App() {
         throw err;
       }
     },
-    [snapshot]
+    [snapshot, activeUser]
   );
 
   const handleTogglePaid = useCallback(
@@ -295,7 +307,7 @@ export default function App() {
       setActionError('');
       const prevSnap = snapshot;
       const person = snapshot?.roommates?.find((r) => r.id === roommateId);
-      const updatedBy = snapshot?.admin?.displayName || 'Admin';
+      const updatedBy = activeUser?.displayName || 'Admin';
       const paidAt = paid ? new Date().toISOString() : null;
 
       setSnapshot((prev) => {
@@ -315,14 +327,14 @@ export default function App() {
       });
 
       try {
-        await api.toggleSettlement(cycleKey, roommateId, paid, person?.name || '', snapshot?.admin);
+        await api.toggleSettlement(cycleKey, roommateId, paid, person?.name || '', activeUser);
       } catch (err) {
         setSnapshot(prevSnap);
         setCachedLedger(prevSnap);
         setActionError(err.message || 'Failed to update settlement.');
       }
     },
-    [snapshot, cycleKey]
+    [snapshot, cycleKey, activeUser]
   );
 
   const handleAddExpense = useCallback(
@@ -330,7 +342,7 @@ export default function App() {
       setActionError('');
       const prevSnap = snapshot;
       const tempId = -Date.now();
-      const createdBy = snapshot?.admin?.displayName || 'Admin';
+      const createdBy = activeUser?.displayName || 'Admin';
       const optimisticItem = {
         id: tempId,
         cycleKey: payload.cycleKey,
@@ -349,7 +361,7 @@ export default function App() {
       });
 
       try {
-        const saved = await api.addExpense(payload, snapshot?.admin);
+        const saved = await api.addExpense(payload, activeUser);
         setSnapshot((prev) => {
           if (!prev) return prev;
           const next = {
@@ -365,7 +377,7 @@ export default function App() {
         throw err;
       }
     },
-    [snapshot]
+    [snapshot, activeUser]
   );
 
   const handleDeleteExpense = useCallback(
@@ -383,14 +395,14 @@ export default function App() {
       });
 
       try {
-        await api.deleteExpense(id, snapshot?.admin);
+        await api.deleteExpense(id, activeUser);
       } catch (err) {
         setSnapshot(prevSnap);
         setCachedLedger(prevSnap);
         setActionError(err.message || 'Failed to remove room bill.');
       }
     },
-    [snapshot]
+    [snapshot, activeUser]
   );
 
   if (loading) {
@@ -411,22 +423,28 @@ export default function App() {
     );
   }
 
-  const isAdmin = Boolean(snapshot.admin);
-
   return (
     <div>
       <TopBar
         settings={settings}
-        admin={snapshot.admin}
+        user={activeUser}
         theme={theme}
         onToggleTheme={handleToggleTheme}
-        onOpenLogin={() => setShowLogin(true)}
+        onOpenAuth={() => setShowAuth(true)}
         onOpenManage={() => setShowManage(true)}
         onLogout={handleLogout}
       />
 
       <main className="page-shell">
         {actionError && <div className="error-box">{actionError}</div>}
+
+        {activeUser && !isAdmin && (
+          <div className="notice-banner" style={{ background: 'var(--bg-subtle)', borderColor: 'var(--border)', color: 'var(--ink-secondary)' }}>
+            <span>
+              Signed in as <strong>{activeUser.displayName}</strong> (read-only member). Ask a room admin to grant edit access in <strong>Manage → Members &amp; Admins</strong>.
+            </span>
+          </div>
+        )}
 
         {isAdmin && settings.defaultPinActive && (
           <div className="notice-banner">
@@ -453,6 +471,8 @@ export default function App() {
           mealPrice={settings.mealPrice}
           selectedDate={selectedDate}
           onChangeDate={setSelectedDate}
+          cycleStartStr={startStr}
+          cycleEndStr={endStr}
           isAdmin={isAdmin}
           onSaveDay={handleSaveDay}
         />
@@ -474,20 +494,23 @@ export default function App() {
         <SettlementTable rows={rows} mealPrice={settings.mealPrice} summary={summary} />
 
         <footer className="footer">
-          <span>Supabase Postgres · shared real-time ledger</span>
+          <span>Supabase Postgres · shared ledger</span>
           <span>
             {isAdmin
-              ? `Admin session · ${snapshot.admin.displayName}`
-              : 'Read-only · Admin sign-in required to edit'}
+              ? `Admin · ${activeUser.displayName}`
+              : activeUser
+              ? `Member · ${activeUser.displayName}`
+              : 'Read-only · Sign in to edit'}
           </span>
         </footer>
       </main>
 
       <Suspense fallback={null}>
-        {showLogin && (
-          <AdminLoginModal
-            onClose={() => setShowLogin(false)}
+        {showAuth && (
+          <AuthModal
+            onClose={() => setShowAuth(false)}
             onLogin={handleLogin}
+            onRegister={handleRegister}
             showDefaultHint={settings.defaultPinActive}
           />
         )}
@@ -495,7 +518,7 @@ export default function App() {
         {showManage && isAdmin && (
           <AdminPanelModal
             onClose={() => setShowManage(false)}
-            admin={snapshot.admin}
+            admin={activeUser}
             roommates={snapshot.roommates}
             settings={settings}
             onSnapshotUpdate={setSnapshot}

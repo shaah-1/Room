@@ -1,4 +1,5 @@
-import React, { memo, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
+import { Pagination } from './Pagination.jsx';
 import { formatCurrency } from '../utils/cycle.js';
 
 const CATEGORY_COLORS = {
@@ -12,13 +13,27 @@ const CATEGORY_COLORS = {
   Other: 'var(--cat-other)',
 };
 
+const PEOPLE_PER_PAGE = 4;
+
 export const PersonSpending = memo(function PersonSpending({ rows, mealPrice }) {
   const [selectedPersonId, setSelectedPersonId] = useState('all');
+  const [page, setPage] = useState(1);
 
-  const visibleRows =
+  const filteredRows =
     selectedPersonId === 'all'
       ? rows
       : rows.filter((r) => String(r.person.id) === String(selectedPersonId));
+
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / PEOPLE_PER_PAGE));
+  const safePage = Math.min(page, totalPages);
+  const visibleRows = filteredRows.slice(
+    (safePage - 1) * PEOPLE_PER_PAGE,
+    safePage * PEOPLE_PER_PAGE
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [selectedPersonId, rows.length]);
 
   return (
     <section className="section-block">
@@ -55,7 +70,6 @@ export const PersonSpending = memo(function PersonSpending({ rows, mealPrice }) 
           const initials = row.person.name.slice(0, 2).toUpperCase();
           const total = row.grossSpend || 1;
 
-          // Build category totals for the stacked bar
           const catTotals = {};
           if (row.foodCost > 0) catTotals.Meals = row.foodCost;
           if (row.rent > 0) catTotals.Rent = row.rent;
@@ -210,6 +224,14 @@ export const PersonSpending = memo(function PersonSpending({ rows, mealPrice }) 
           );
         })}
       </div>
+
+      <Pagination
+        page={safePage}
+        totalPages={totalPages}
+        totalItems={filteredRows.length}
+        label="roommates"
+        onPageChange={setPage}
+      />
     </section>
   );
 });

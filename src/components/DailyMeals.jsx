@@ -1,6 +1,9 @@
-import React, { memo, useEffect, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Lock } from 'lucide-react';
+import { Pagination } from './Pagination.jsx';
 import { formatCurrency, formatLocalDate, formatRelativeTime, shiftDateStr } from '../utils/cycle.js';
+
+const DAYS_PER_PAGE = 5;
 
 export const DailyMeals = memo(function DailyMeals({
   roommates,
@@ -8,6 +11,8 @@ export const DailyMeals = memo(function DailyMeals({
   mealPrice,
   selectedDate,
   onChangeDate,
+  cycleStartStr,
+  cycleEndStr,
   isAdmin,
   onSaveDay,
 }) {
@@ -31,12 +36,44 @@ export const DailyMeals = memo(function DailyMeals({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
+  const [daysPage, setDaysPage] = useState(1);
 
   useEffect(() => {
     setDraft(buildDraft());
     setDirty(false);
     setJustSaved(false);
   }, [selectedDate, mealsByDate, roommates]);
+
+  const loggedDays = useMemo(() => {
+    const list = [];
+    for (const [dateStr, dayEntries] of Object.entries(mealsByDate)) {
+      if (cycleStartStr && (dateStr < cycleStartStr || dateStr > cycleEndStr)) continue;
+      let count = 0;
+      let updatedBy = '';
+      for (const r of activeRoommates) {
+        const slots = dayEntries[r.id];
+        if (!slots) continue;
+        count += (slots.m ? 1 : 0) + (slots.a ? 1 : 0) + (slots.n ? 1 : 0);
+        if (!updatedBy && slots.updatedBy) updatedBy = slots.updatedBy;
+      }
+      if (count > 0) {
+        list.push({ dateStr, count, total: count * mealPrice, updatedBy });
+      }
+    }
+    list.sort((a, b) => (a.dateStr < b.dateStr ? 1 : -1));
+    return list;
+  }, [mealsByDate, activeRoommates, mealPrice, cycleStartStr, cycleEndStr]);
+
+  const totalDayPages = Math.max(1, Math.ceil(loggedDays.length / DAYS_PER_PAGE));
+  const safeDaysPage = Math.min(daysPage, totalDayPages);
+  const pagedDays = loggedDays.slice(
+    (safeDaysPage - 1) * DAYS_PER_PAGE,
+    safeDaysPage * DAYS_PER_PAGE
+  );
+
+  useEffect(() => {
+    setDaysPage(1);
+  }, [cycleStartStr, cycleEndStr]);
 
   const toggleSlot = (roommateId, slot) => {
     if (!isAdmin) return;
@@ -246,6 +283,39 @@ export const DailyMeals = memo(function DailyMeals({
           </div>
         )}
       </div>
+
+      {loggedDays.length > 0 && (
+        <div className="summary-box" style={{ background: 'var(--bg-elevated)' }}>
+          <div className="summary-head">
+            <span className="summary-label">Logged days in cycle</span>
+            <span className="summary-label">{loggedDays.length} days</span>
+          </div>
+          <div className="logged-days-list">
+            {pagedDays.map((day) => (
+              <button
+                key={day.dateStr}
+                type="button"
+                className={`logged-day-row ${day.dateStr === selectedDate ? 'active' : ''}`}
+                onClick={() => onChangeDate(day.dateStr)}
+              >
+                <span className="mono" style={{ fontWeight: 600 }}>
+                  {day.dateStr}
+                </span>
+                <span className="mono" style={{ color: 'var(--ink-secondary)', fontSize: 12 }}>
+                  {day.count} meal{day.count === 1 ? '' : 's'} · {formatCurrency(day.total)}
+                </span>
+              </button>
+            ))}
+          </div>
+          <Pagination
+            page={safeDaysPage}
+            totalPages={totalDayPages}
+            totalItems={loggedDays.length}
+            label="days"
+            onPageChange={setDaysPage}
+          />
+        </div>
+      )}
     </section>
   );
 });

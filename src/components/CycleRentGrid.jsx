@@ -1,8 +1,10 @@
-import React, { memo, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import { Pagination } from './Pagination.jsx';
 import { formatCurrency } from '../utils/cycle.js';
 
 const CATEGORIES = ['Utilities', 'Internet', 'Groceries', 'Maintenance', 'Food', 'Other'];
+const BILLS_PER_PAGE = 5;
 
 export const CycleRentGrid = memo(function CycleRentGrid({
   dueDay,
@@ -20,11 +22,23 @@ export const CycleRentGrid = memo(function CycleRentGrid({
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('Utilities');
   const [paidBy, setPaidBy] = useState('');
-  const [splitMode, setSplitMode] = useState('all'); // 'all' or array of ids
+  const [splitMode, setSplitMode] = useState('all');
   const [selectedIds, setSelectedIds] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  const [billsPage, setBillsPage] = useState(1);
 
   const cycleExtras = extraExpenses.filter((e) => e.cycleKey === cycleKey);
+  const totalBillPages = Math.max(1, Math.ceil(cycleExtras.length / BILLS_PER_PAGE));
+  const safeBillsPage = Math.min(billsPage, totalBillPages);
+  const pagedExtras = cycleExtras.slice(
+    (safeBillsPage - 1) * BILLS_PER_PAGE,
+    safeBillsPage * BILLS_PER_PAGE
+  );
+
+  useEffect(() => {
+    setBillsPage(1);
+  }, [cycleKey]);
+
   const nameById = new Map(roommates.map((r) => [r.id, r.name]));
 
   const toggleMember = (id) => {
@@ -54,6 +68,7 @@ export const CycleRentGrid = memo(function CycleRentGrid({
       setPaidBy('');
       setSplitMode('all');
       setSelectedIds([]);
+      setBillsPage(1);
     } finally {
       setSubmitting(false);
     }
@@ -107,41 +122,50 @@ export const CycleRentGrid = memo(function CycleRentGrid({
           </div>
 
           {cycleExtras.length > 0 && (
-            <div className="extras-list">
-              {cycleExtras.map((item) => {
-                const splitLabel =
-                  item.splitAmong && item.splitAmong.length > 0
-                    ? item.splitAmong.map((id) => nameById.get(id) || `#${id}`).join(', ')
-                    : 'All roommates';
-                return (
-                  <div className="extra-item" key={item.id}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span className="breakdown-tag">{item.category || 'Utilities'}</span>
-                      <strong>{item.title}</strong>
-                      <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                        for {splitLabel}
-                        {item.paidBy ? ` · paid by ${item.paidBy}` : ''}
-                      </span>
+            <>
+              <div className="extras-list">
+                {pagedExtras.map((item) => {
+                  const splitLabel =
+                    item.splitAmong && item.splitAmong.length > 0
+                      ? item.splitAmong.map((id) => nameById.get(id) || `#${id}`).join(', ')
+                      : 'All roommates';
+                  return (
+                    <div className="extra-item" key={item.id}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span className="breakdown-tag">{item.category || 'Utilities'}</span>
+                        <strong>{item.title}</strong>
+                        <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                          for {splitLabel}
+                          {item.paidBy ? ` · paid by ${item.paidBy}` : ''}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span className="mono" style={{ fontWeight: 600 }}>
+                          {formatCurrency(item.amount)}
+                        </span>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            className="btn btn-danger-ghost btn-sm"
+                            onClick={() => onDeleteExpense(item.id)}
+                            aria-label={`Remove ${item.title}`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span className="mono" style={{ fontWeight: 600 }}>
-                        {formatCurrency(item.amount)}
-                      </span>
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          className="btn btn-danger-ghost btn-sm"
-                          onClick={() => onDeleteExpense(item.id)}
-                          aria-label={`Remove ${item.title}`}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+              <Pagination
+                page={safeBillsPage}
+                totalPages={totalBillPages}
+                totalItems={cycleExtras.length}
+                label="bills"
+                onPageChange={setBillsPage}
+              />
+            </>
           )}
 
           {isAdmin && (

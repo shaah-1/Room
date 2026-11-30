@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { X, Trash2, UserPlus, Download, Upload, KeyRound } from 'lucide-react';
+import { X, Trash2, UserPlus, Download, Upload, KeyRound, ShieldCheck, ShieldOff } from 'lucide-react';
 import { api } from '../api.js';
+import { Pagination } from './Pagination.jsx';
 import { formatRelativeTime } from '../utils/cycle.js';
+
+const LOGS_PER_PAGE = 8;
 
 export function AdminPanelModal({
   onClose,
@@ -14,40 +17,43 @@ export function AdminPanelModal({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  // Roommate form
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState('Roommate');
   const [newRent, setNewRent] = useState('');
 
-  // Settings form
   const [roomTitle, setRoomTitle] = useState(settings.roomTitle);
   const [roomSubtitle, setRoomSubtitle] = useState(settings.roomSubtitle);
   const [mealPrice, setMealPrice] = useState(String(settings.mealPrice));
   const [rentPerPerson, setRentPerPerson] = useState(String(settings.rentPerPerson));
   const [dueDay, setDueDay] = useState(String(settings.dueDay));
 
-  // Admins
   const [adminsList, setAdminsList] = useState([]);
+  const [membersList, setMembersList] = useState([]);
   const [adminUser, setAdminUser] = useState('');
   const [adminDisplay, setAdminDisplay] = useState('');
   const [adminPass, setAdminPass] = useState('');
 
-  // Password change
   const [currentPass, setCurrentPass] = useState('');
   const [nextPass, setNextPass] = useState('');
 
-  // Audit logs
   const [logs, setLogs] = useState([]);
+  const [logsPage, setLogsPage] = useState(1);
 
-  // Legacy localStorage check
   const hasLegacyLocal = Boolean(window.localStorage.getItem('dorm-ledger-data-v3'));
 
   useEffect(() => {
     setError('');
     setNotice('');
     if (tab === 'admins') {
-      api.getAdmins().then((res) => setAdminsList(res.admins)).catch((e) => setError(e.message));
+      api
+        .getMembersAndAdmins()
+        .then((res) => {
+          setAdminsList(res.admins);
+          setMembersList(res.members);
+        })
+        .catch((e) => setError(e.message));
     } else if (tab === 'activity') {
+      setLogsPage(1);
       api.getAudit().then((res) => setLogs(res.logs)).catch((e) => setError(e.message));
     }
   }, [tab]);
@@ -133,6 +139,30 @@ export function AdminPanelModal({
     }
   };
 
+  const handlePromote = async (member) => {
+    clearFeedback();
+    try {
+      const res = await api.promoteMember(member.userId);
+      setMembersList(res.members);
+      setAdminsList(res.admins);
+      setNotice(`${member.fullName} is now an admin.`);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleDemote = async (member) => {
+    clearFeedback();
+    try {
+      const res = await api.demoteAdmin(member.userId);
+      setMembersList(res.members);
+      setAdminsList(res.admins);
+      setNotice(`Removed admin access for ${member.fullName}.`);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const handleDeleteAdmin = async (target) => {
     clearFeedback();
     try {
@@ -192,6 +222,14 @@ export function AdminPanelModal({
     }
   };
 
+  const adminUserIds = new Set(adminsList.map((a) => a.userId));
+  const totalLogPages = Math.max(1, Math.ceil(logs.length / LOGS_PER_PAGE));
+  const safeLogsPage = Math.min(logsPage, totalLogPages);
+  const pagedLogs = logs.slice(
+    (safeLogsPage - 1) * LOGS_PER_PAGE,
+    safeLogsPage * LOGS_PER_PAGE
+  );
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
@@ -205,10 +243,10 @@ export function AdminPanelModal({
         <div className="tabs">
           {[
             ['roommates', 'Roommates'],
-            ['admins', 'Admins'],
+            ['admins', 'Members & Admins'],
             ['settings', 'Rates & Cycle'],
             ['security', 'Security & Data'],
-            ['activity', 'Activity Log'],
+            ['activity', 'Activity'],
           ].map(([key, label]) => (
             <button
               key={key}
@@ -232,7 +270,7 @@ export function AdminPanelModal({
                   <div>
                     <strong style={{ fontSize: 14 }}>{r.name}</strong>
                     <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', marginLeft: 8 }}>
-                      {r.roleLabel} · {r.customRent != null ? `Custom rent ₹${r.customRent}` : `Default rent ₹${settings.rentPerPerson}`}
+                      {r.roleLabel} · {r.customRent != null ? `Custom rent ₹${r.customRent}` : `Default ₹${settings.rentPerPerson}`}
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -294,72 +332,129 @@ export function AdminPanelModal({
         )}
 
         {tab === 'admins' && (
-          <div>
-            <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--ink-secondary)' }}>
-              Only people listed here can sign in and edit meals, settlements, or room configuration.
-            </p>
-            <div className="list-stack">
-              {adminsList.map((a) => (
-                <div className="list-row" key={a.id}>
-                  <div>
-                    <strong style={{ fontSize: 14 }}>{a.displayName}</strong>
-                    <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', marginLeft: 8 }}>
-                      @{a.username} · {a.role}
-                    </span>
-                  </div>
-                  {a.id !== admin.id ? (
-                    <button
-                      type="button"
-                      className="btn btn-danger-ghost btn-sm"
-                      onClick={() => handleDeleteAdmin(a)}
-                      aria-label={`Remove admin ${a.displayName}`}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  ) : (
-                    <span className="mono" style={{ fontSize: 11, color: 'var(--paid)' }}>
-                      You
-                    </span>
-                  )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
+                Registered Phone Accounts
+              </div>
+              <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--ink-secondary)' }}>
+                Promote any registered roommate to allow them to edit meals and bills.
+              </p>
+              {membersList.length === 0 ? (
+                <div className="mono" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                  No phone-registered members yet.
                 </div>
-              ))}
+              ) : (
+                <div className="list-stack" style={{ marginBottom: 0 }}>
+                  {membersList.map((m) => {
+                    const isMemAdmin = adminUserIds.has(m.userId);
+                    return (
+                      <div className="list-row" key={m.id}>
+                        <div>
+                          <strong style={{ fontSize: 14 }}>{m.fullName}</strong>
+                          <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', marginLeft: 8 }}>
+                            {m.phone}
+                          </span>
+                        </div>
+                        {m.userId === admin.userId ? (
+                          <span className="mono" style={{ fontSize: 11, color: 'var(--paid)' }}>
+                            You (Admin)
+                          </span>
+                        ) : isMemAdmin ? (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => handleDemote(m)}
+                          >
+                            <ShieldOff size={13} />
+                            Revoke Admin
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => handlePromote(m)}
+                          >
+                            <ShieldCheck size={13} />
+                            Make Admin
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            <form onSubmit={handleAddAdmin}>
-              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 10 }}>Grant Admin Access</div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <input
-                  type="text"
-                  className="input"
-                  style={{ flex: '1 1 130px' }}
-                  placeholder="Username (e.g. adwaid)"
-                  value={adminUser}
-                  onChange={(e) => setAdminUser(e.target.value)}
-                  required
-                />
-                <input
-                  type="text"
-                  className="input"
-                  style={{ flex: '1 1 130px' }}
-                  placeholder="Display name"
-                  value={adminDisplay}
-                  onChange={(e) => setAdminDisplay(e.target.value)}
-                  required
-                />
-                <input
-                  type="password"
-                  className="input"
-                  style={{ flex: '1 1 130px' }}
-                  placeholder="Passcode (min 6 chars)"
-                  value={adminPass}
-                  onChange={(e) => setAdminPass(e.target.value)}
-                  required
-                />
-                <button type="submit" className="btn btn-primary btn-sm">
-                  Add Admin
-                </button>
+            <div style={{ borderTop: '1px solid var(--border)', paddingTop: 16 }}>
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 10 }}>
+                Active Admins ({adminsList.length})
               </div>
-            </form>
+              <div className="list-stack">
+                {adminsList.map((a) => (
+                  <div className="list-row" key={a.id}>
+                    <div>
+                      <strong style={{ fontSize: 14 }}>{a.displayName}</strong>
+                      <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', marginLeft: 8 }}>
+                        @{a.username} · {a.role}
+                      </span>
+                    </div>
+                    {a.userId !== admin.userId ? (
+                      <button
+                        type="button"
+                        className="btn btn-danger-ghost btn-sm"
+                        onClick={() => handleDeleteAdmin(a)}
+                        aria-label={`Remove admin ${a.displayName}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    ) : (
+                      <span className="mono" style={{ fontSize: 11, color: 'var(--paid)' }}>
+                        You
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <form onSubmit={handleAddAdmin}>
+                <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 10 }}>
+                  Or Create Direct Admin Login
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <input
+                    type="text"
+                    className="input"
+                    style={{ flex: '1 1 130px' }}
+                    placeholder="Username (e.g. adwaid)"
+                    value={adminUser}
+                    onChange={(e) => setAdminUser(e.target.value)}
+                    required
+                  />
+                  <input
+                    type="text"
+                    className="input"
+                    style={{ flex: '1 1 130px' }}
+                    placeholder="Display name"
+                    value={adminDisplay}
+                    onChange={(e) => setAdminDisplay(e.target.value)}
+                    required
+                  />
+                  <input
+                    type="password"
+                    className="input"
+                    style={{ flex: '1 1 130px' }}
+                    placeholder="Passcode (min 6 chars)"
+                    value={adminPass}
+                    onChange={(e) => setAdminPass(e.target.value)}
+                    required
+                  />
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    Add Admin
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         )}
 
@@ -427,7 +522,7 @@ export function AdminPanelModal({
             <form onSubmit={handleChangePassword}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13, marginBottom: 10 }}>
                 <KeyRound size={14} />
-                Change Your Passcode (@{admin.username})
+                Change Your Passcode ({admin.phone || `@${admin.username}`})
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <input
@@ -473,29 +568,38 @@ export function AdminPanelModal({
         )}
 
         {tab === 'activity' && (
-          <div className="list-stack" style={{ marginBottom: 0 }}>
-            {logs.length === 0 ? (
-              <div className="mono" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                No recorded edits yet.
-              </div>
-            ) : (
-              logs.map((item) => (
-                <div className="list-row" key={item.id}>
-                  <div>
-                    <strong style={{ fontSize: 13 }}>{item.actor}</strong>{' '}
-                    <span style={{ fontSize: 13, color: 'var(--ink-secondary)' }}>{item.action}</span>
-                    {item.details && (
-                      <div className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
-                        {item.details}
-                      </div>
-                    )}
-                  </div>
-                  <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                    {formatRelativeTime(item.createdAt)}
-                  </span>
+          <div>
+            <div className="list-stack" style={{ marginBottom: 0 }}>
+              {logs.length === 0 ? (
+                <div className="mono" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                  No recorded edits yet.
                 </div>
-              ))
-            )}
+              ) : (
+                pagedLogs.map((item) => (
+                  <div className="list-row" key={item.id}>
+                    <div>
+                      <strong style={{ fontSize: 13 }}>{item.actor}</strong>{' '}
+                      <span style={{ fontSize: 13, color: 'var(--ink-secondary)' }}>{item.action}</span>
+                      {item.details && (
+                        <div className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
+                          {item.details}
+                        </div>
+                      )}
+                    </div>
+                    <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                      {formatRelativeTime(item.createdAt)}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+            <Pagination
+              page={safeLogsPage}
+              totalPages={totalLogPages}
+              totalItems={logs.length}
+              label="events"
+              onPageChange={setLogsPage}
+            />
           </div>
         )}
       </div>
