@@ -537,19 +537,33 @@ export const api = {
   },
 
   async changePassword(currentPassword, newPassword) {
-    const actor = await requireActor();
+    const user = await getCurrentUser();
+    if (!user) throw new Error('Sign-in required.');
+    if (!newPassword || String(newPassword).length < 6) {
+      throw new Error('New passcode must be at least 6 characters.');
+    }
+
     const { error: verifyErr } = await supabase.auth.signInWithPassword({
-      email: actor.email,
+      email: user.email,
       password: currentPassword,
     });
     if (verifyErr) {
       throw new Error('Current passcode is incorrect.');
     }
 
-    await callManageAdmins({
-      action: 'change-password',
-      newPassword,
+    const { error: updErr } = await supabase.auth.updateUser({
+      password: newPassword,
     });
+    if (updErr) {
+      throw new Error(updErr.message || 'Failed to update passcode.');
+    }
+
+    if (user.isAdmin) {
+      await supabase
+        .from('room_settings')
+        .upsert({ key: 'default_pin_active', value: 'false' }, { onConflict: 'key' });
+      logAuditAsync(user.displayName, 'Changed passcode', 'Updated personal credentials');
+    }
     return { ok: true };
   },
 

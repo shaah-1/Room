@@ -47,11 +47,7 @@ export function AuthGate({
       <div className="auth-gate-top">
         <div className="brand-mark">
           <div className="brand-icon" aria-hidden="true">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <path d="M4 19V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14" />
-              <path d="M9 21v-6h6v6" />
-              <path d="M2 19h20" />
-            </svg>
+            <img src="/icon-192.png" alt="" className="brand-img" />
           </div>
           <span className="brand-name">{settings.roomTitle}</span>
         </div>

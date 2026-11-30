@@ -12,6 +12,7 @@ import {
   Receipt,
   PieChart,
   CheckCircle2,
+  UserCircle2,
 } from 'lucide-react';
 import { formatCurrency } from '../utils/cycle.js';
 
@@ -21,6 +22,7 @@ export const TopBar = memo(function TopBar({
   theme,
   onToggleTheme,
   onOpenManage,
+  onOpenProfile,
   onLogout,
 }) {
   const isAdmin = Boolean(user?.isAdmin);
@@ -30,11 +32,7 @@ export const TopBar = memo(function TopBar({
       <div className="topbar-inner">
         <div className="brand-mark">
           <div className="brand-icon" aria-hidden="true">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <path d="M4 19V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14" />
-              <path d="M9 21v-6h6v6" />
-              <path d="M2 19h20" />
-            </svg>
+            <img src="/icon-192.png" alt="" className="brand-img" />
           </div>
           <div className="brand-text">
             <span className="brand-eyebrow">{settings.roomSubtitle}</span>
@@ -55,11 +53,16 @@ export const TopBar = memo(function TopBar({
 
           {user && (
             <>
-              <span className={`mode-pill ${isAdmin ? 'admin' : 'member'}`}>
+              <button
+                type="button"
+                className={`mode-pill ${isAdmin ? 'admin' : 'member'}`}
+                onClick={onOpenProfile}
+                title="View my profile & expenses"
+              >
                 <span className="mode-dot" />
                 {isAdmin ? <ShieldCheck size={12} /> : <User size={12} />}
                 <span className="mode-name">{user.displayName}</span>
-              </span>
+              </button>
               {isAdmin && (
                 <button className="btn btn-ghost btn-sm" onClick={onOpenManage} aria-label="Manage">
                   <Settings2 size={13} />
@@ -157,8 +160,9 @@ export const HeroCard = memo(function HeroCard({
 const PAGES = [
   { id: 'meals', label: 'Meals', shortLabel: 'Meals', Icon: UtensilsCrossed },
   { id: 'bills', label: 'Bills & Rent', shortLabel: 'Bills', Icon: Receipt },
-  { id: 'spending', label: 'Spending', shortLabel: 'Spending', Icon: PieChart },
+  { id: 'spending', label: 'Spending', shortLabel: 'Spend', Icon: PieChart },
   { id: 'settlement', label: 'Settlement', shortLabel: 'Settle', Icon: CheckCircle2 },
+  { id: 'profile', label: 'My Profile', shortLabel: 'Profile', Icon: UserCircle2 },
 ];
 
 export const PageNav = memo(function PageNav({ activePage, onSelectPage }) {

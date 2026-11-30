@@ -6,6 +6,7 @@ import { DailyMeals } from './components/DailyMeals.jsx';
 import { CycleRentGrid } from './components/CycleRentGrid.jsx';
 import { PersonSpending } from './components/PersonSpending.jsx';
 import { SettlementTable } from './components/SettlementTable.jsx';
+import { ProfileSection } from './components/ProfileSection.jsx';
 import {
   cycleDateBounds,
   cycleKeyFromStart,
@@ -18,7 +19,7 @@ const AdminPanelModal = lazy(() =>
   import('./components/AdminPanelModal.jsx').then((m) => ({ default: m.AdminPanelModal }))
 );
 
-const VALID_PAGES = new Set(['meals', 'bills', 'spending', 'settlement']);
+const VALID_PAGES = new Set(['meals', 'bills', 'spending', 'settlement', 'profile']);
 
 function getInitialPage() {
   const hash = window.location.hash.replace('#', '');
@@ -258,6 +259,25 @@ export default function App() {
   const handlePrevCycle = useCallback(() => setCycleOffset((c) => c - 1), []);
   const handleNextCycle = useCallback(() => setCycleOffset((c) => c + 1), []);
 
+  const handleJumpToCycle = useCallback(
+    (targetStart) => {
+      const base = cycleStartForDate(new Date(), settings.dueDay);
+      const diffMonths =
+        (targetStart.getFullYear() - base.getFullYear()) * 12 +
+        (targetStart.getMonth() - base.getMonth());
+      setCycleOffset(diffMonths);
+    },
+    [settings.dueDay]
+  );
+
+  const handleJumpToDate = useCallback(
+    (dateStr) => {
+      setSelectedDate(dateStr);
+      handleSelectPage('meals');
+    },
+    [handleSelectPage]
+  );
+
   const handleLogin = useCallback(async (identifier, password) => {
     const res = await api.login(identifier, password);
     setSnapshot((prev) =>
@@ -481,6 +501,7 @@ export default function App() {
         theme={theme}
         onToggleTheme={handleToggleTheme}
         onOpenManage={() => setShowManage(true)}
+        onOpenProfile={() => handleSelectPage('profile')}
         onLogout={handleLogout}
       />
 
@@ -557,6 +578,21 @@ export default function App() {
 
         {activePage === 'settlement' && (
           <SettlementTable rows={rows} mealPrice={settings.mealPrice} summary={summary} />
+        )}
+
+        {activePage === 'profile' && (
+          <ProfileSection
+            user={activeUser}
+            snapshot={snapshot}
+            settings={settings}
+            rows={rows}
+            cycleStartStr={startStr}
+            cycleEndStr={endStr}
+            cycleLabelText={cycleLabelText}
+            onLogout={handleLogout}
+            onJumpToCycle={handleJumpToCycle}
+            onJumpToDate={handleJumpToDate}
+          />
         )}
 
         <footer className="footer">
