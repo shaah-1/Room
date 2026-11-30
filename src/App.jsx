@@ -1,24 +1,30 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { api } from './api.js';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { api, getCachedLedger, setCachedLedger } from './api.js';
 import { TopBar, HeroCard } from './components/Header.jsx';
 import { DailyMeals } from './components/DailyMeals.jsx';
 import { CycleRentGrid } from './components/CycleRentGrid.jsx';
 import { PersonSpending } from './components/PersonSpending.jsx';
 import { SettlementTable } from './components/SettlementTable.jsx';
-import { AdminLoginModal } from './components/AdminLoginModal.jsx';
-import { AdminPanelModal } from './components/AdminPanelModal.jsx';
 import {
-  cycleKeyForDateStr,
+  cycleDateBounds,
   cycleKeyFromStart,
   cycleLabel,
   cycleStartForDate,
   formatLocalDate,
 } from './utils/cycle.js';
 
+const AdminLoginModal = lazy(() =>
+  import('./components/AdminLoginModal.jsx').then((m) => ({ default: m.AdminLoginModal }))
+);
+const AdminPanelModal = lazy(() =>
+  import('./components/AdminPanelModal.jsx').then((m) => ({ default: m.AdminPanelModal }))
+);
+
 export default function App() {
-  const [snapshot, setSnapshot] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [snapshot, setSnapshot] = useState(() => getCachedLedger());
+  const [loading, setLoading] = useState(() => !getCachedLedger());
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
 
   const [theme, setTheme] = useState(() => {
     const saved = window.localStorage.getItem('room-ledger-theme');
@@ -45,7 +51,9 @@ export default function App() {
         setLoading(false);
       })
       .catch((err) => {
-        setError(err.message || 'Unable to connect to ledger database.');
+        if (!getCachedLedger()) {
+          setError(err.message || 'Unable to connect to ledger database.');
+        }
         setLoading(false);
       });
   }, []);
@@ -65,6 +73,10 @@ export default function App() {
   }, [settings.dueDay, cycleOffset]);
 
   const cycleKey = useMemo(() => cycleKeyFromStart(viewCycleStart), [viewCycleStart]);
+  const { startStr, endStr } = useMemo(
+    () => cycleDateBounds(viewCycleStart, settings.dueDay),
+    [viewCycleStart, settings.dueDay]
+  );
   const cycleLabelText = useMemo(
     () => cycleLabel(viewCycleStart, settings.dueDay),
     [viewCycleStart, settings.dueDay]
@@ -94,14 +106,13 @@ export default function App() {
     const activeIds = activeRoommates.map((r) => r.id);
     const cycleExtras = snapshot.extraExpenses.filter((e) => e.cycleKey === cycleKey);
 
-    // Track per-person meal counts (Morning, Afternoon, Night)
     const slotCountsByPerson = {};
     for (const r of activeRoommates) {
       slotCountsByPerson[r.id] = { m: 0, a: 0, n: 0 };
     }
 
     for (const [dateStr, dayEntries] of Object.entries(snapshot.meals)) {
-      if (cycleKeyForDateStr(dateStr, settings.dueDay) !== cycleKey) continue;
+      if (dateStr < startStr || dateStr > endStr) continue;
       for (const r of activeRoommates) {
         const slots = dayEntries[r.id];
         if (!slots) continue;
@@ -111,7 +122,6 @@ export default function App() {
       }
     }
 
-    // Distribute each cycle expense across its selected splitAmong (or all active)
     const billItemsByPerson = {};
     const paidUpfrontByPerson = {};
     for (const r of activeRoommates) {
@@ -221,39 +231,167 @@ export default function App() {
         activeCount: activeRoommates.length,
       },
     };
-  }, [snapshot, cycleKey, settings]);
+  }, [snapshot, cycleKey, startStr, endStr, settings]);
 
-  const handleLogin = async (username, password) => {
+  const handleToggleTheme = useCallback(() => {
+    setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
+  }, []);
+
+  const handlePrevCycle = useCallback(() => setCycleOffset((c) => c - 1), []);
+  const handleNextCycle = useCallback(() => setCycleOffset((c) => c + 1), []);
+
+  const handleLogin = useCallback(async (username, password) => {
     const res = await api.login(username, password);
     setSnapshot((prev) => (prev ? { ...prev, admin: res.admin } : prev));
-  };
+  }, []);
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     await api.logout();
     setShowManage(false);
     setSnapshot((prev) => (prev ? { ...prev, admin: null } : prev));
-  };
+  }, []);
 
-  const handleSaveDay = async (date, entries) => {
-    const next = await api.saveMeals(date, entries);
-    setSnapshot(next);
-  };
+  const handleSaveDay = useCallback(
+    async (date, entries) => {
+      setActionError('');
+      const prevSnap = snapshot;
+      const now = new Date().toISOString();
+      const updatedBy = snapshot?.admin?.displayName || 'Admin';
 
-  const handleTogglePaid = async (roommateId, paid) => {
-    const person = snapshot?.roommates?.find((r) => r.id === roommateId);
-    const next = await api.toggleSettlement(cycleKey, roommateId, paid, person?.name || '');
-    setSnapshot(next);
-  };
+      setSnapshot((prev) => {
+        if (!prev) return prev;
+        const dayMap = {};
+        for (const [rid, slots] of Object.entries(entries)) {
+          dayMap[rid] = {
+            m: Boolean(slots.m),
+            a: Boolean(slots.a),
+            n: Boolean(slots.n),
+            updatedBy,
+            updatedAt: now,
+          };
+        }
+        const next = {
+          ...prev,
+          meals: { ...prev.meals, [date]: dayMap },
+        };
+        setCachedLedger(next);
+        return next;
+      });
 
-  const handleAddExpense = async (payload) => {
-    const next = await api.addExpense(payload);
-    setSnapshot(next);
-  };
+      try {
+        await api.saveMeals(date, entries, snapshot?.admin);
+      } catch (err) {
+        setSnapshot(prevSnap);
+        setCachedLedger(prevSnap);
+        setActionError(err.message || 'Failed to save meals.');
+        throw err;
+      }
+    },
+    [snapshot]
+  );
 
-  const handleDeleteExpense = async (id) => {
-    const next = await api.deleteExpense(id);
-    setSnapshot(next);
-  };
+  const handleTogglePaid = useCallback(
+    async (roommateId, paid) => {
+      setActionError('');
+      const prevSnap = snapshot;
+      const person = snapshot?.roommates?.find((r) => r.id === roommateId);
+      const updatedBy = snapshot?.admin?.displayName || 'Admin';
+      const paidAt = paid ? new Date().toISOString() : null;
+
+      setSnapshot((prev) => {
+        if (!prev) return prev;
+        const next = {
+          ...prev,
+          settlements: {
+            ...prev.settlements,
+            [cycleKey]: {
+              ...(prev.settlements[cycleKey] || {}),
+              [roommateId]: { paid, paidAt, updatedBy },
+            },
+          },
+        };
+        setCachedLedger(next);
+        return next;
+      });
+
+      try {
+        await api.toggleSettlement(cycleKey, roommateId, paid, person?.name || '', snapshot?.admin);
+      } catch (err) {
+        setSnapshot(prevSnap);
+        setCachedLedger(prevSnap);
+        setActionError(err.message || 'Failed to update settlement.');
+      }
+    },
+    [snapshot, cycleKey]
+  );
+
+  const handleAddExpense = useCallback(
+    async (payload) => {
+      setActionError('');
+      const prevSnap = snapshot;
+      const tempId = -Date.now();
+      const createdBy = snapshot?.admin?.displayName || 'Admin';
+      const optimisticItem = {
+        id: tempId,
+        cycleKey: payload.cycleKey,
+        title: payload.title,
+        amount: Math.round(Number(payload.amount)),
+        category: payload.category || 'Utilities',
+        splitAmong: payload.splitAmong || null,
+        paidBy: payload.paidBy || null,
+        createdAt: new Date().toISOString(),
+        createdBy,
+      };
+
+      setSnapshot((prev) => {
+        if (!prev) return prev;
+        return { ...prev, extraExpenses: [optimisticItem, ...prev.extraExpenses] };
+      });
+
+      try {
+        const saved = await api.addExpense(payload, snapshot?.admin);
+        setSnapshot((prev) => {
+          if (!prev) return prev;
+          const next = {
+            ...prev,
+            extraExpenses: prev.extraExpenses.map((e) => (e.id === tempId ? saved : e)),
+          };
+          setCachedLedger(next);
+          return next;
+        });
+      } catch (err) {
+        setSnapshot(prevSnap);
+        setActionError(err.message || 'Failed to add room bill.');
+        throw err;
+      }
+    },
+    [snapshot]
+  );
+
+  const handleDeleteExpense = useCallback(
+    async (id) => {
+      setActionError('');
+      const prevSnap = snapshot;
+      setSnapshot((prev) => {
+        if (!prev) return prev;
+        const next = {
+          ...prev,
+          extraExpenses: prev.extraExpenses.filter((e) => e.id !== id),
+        };
+        setCachedLedger(next);
+        return next;
+      });
+
+      try {
+        await api.deleteExpense(id, snapshot?.admin);
+      } catch (err) {
+        setSnapshot(prevSnap);
+        setCachedLedger(prevSnap);
+        setActionError(err.message || 'Failed to remove room bill.');
+      }
+    },
+    [snapshot]
+  );
 
   if (loading) {
     return (
@@ -281,13 +419,15 @@ export default function App() {
         settings={settings}
         admin={snapshot.admin}
         theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onToggleTheme={handleToggleTheme}
         onOpenLogin={() => setShowLogin(true)}
         onOpenManage={() => setShowManage(true)}
         onLogout={handleLogout}
       />
 
       <main className="page-shell">
+        {actionError && <div className="error-box">{actionError}</div>}
+
         {isAdmin && settings.defaultPinActive && (
           <div className="notice-banner">
             <span>
@@ -302,8 +442,8 @@ export default function App() {
         <HeroCard
           settings={settings}
           cycleLabelText={cycleLabelText}
-          onPrevCycle={() => setCycleOffset((c) => c - 1)}
-          onNextCycle={() => setCycleOffset((c) => c + 1)}
+          onPrevCycle={handlePrevCycle}
+          onNextCycle={handleNextCycle}
           summary={summary}
         />
 
@@ -343,23 +483,25 @@ export default function App() {
         </footer>
       </main>
 
-      {showLogin && (
-        <AdminLoginModal
-          onClose={() => setShowLogin(false)}
-          onLogin={handleLogin}
-          showDefaultHint={settings.defaultPinActive}
-        />
-      )}
+      <Suspense fallback={null}>
+        {showLogin && (
+          <AdminLoginModal
+            onClose={() => setShowLogin(false)}
+            onLogin={handleLogin}
+            showDefaultHint={settings.defaultPinActive}
+          />
+        )}
 
-      {showManage && isAdmin && (
-        <AdminPanelModal
-          onClose={() => setShowManage(false)}
-          admin={snapshot.admin}
-          roommates={snapshot.roommates}
-          settings={settings}
-          onSnapshotUpdate={setSnapshot}
-        />
-      )}
+        {showManage && isAdmin && (
+          <AdminPanelModal
+            onClose={() => setShowManage(false)}
+            admin={snapshot.admin}
+            roommates={snapshot.roommates}
+            settings={settings}
+            onSnapshotUpdate={setSnapshot}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

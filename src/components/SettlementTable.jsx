@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { formatCurrency } from '../utils/cycle.js';
 
-export function SettlementTable({ rows, mealPrice, summary }) {
+export const SettlementTable = memo(function SettlementTable({ rows, mealPrice, summary }) {
   const hasShared = rows.some((r) => r.sharedShare > 0);
   const hasCredits = rows.some((r) => r.paidUpfront > 0);
 
@@ -86,4 +86,4 @@ export function SettlementTable({ rows, mealPrice, summary }) {
       </div>
     </section>
   );
-}
+});

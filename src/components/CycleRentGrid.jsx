@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { memo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { formatCurrency } from '../utils/cycle.js';
 
 const CATEGORIES = ['Utilities', 'Internet', 'Groceries', 'Maintenance', 'Food', 'Other'];
 
-export function CycleRentGrid({
+export const CycleRentGrid = memo(function CycleRentGrid({
   dueDay,
   rows,
   roommates,
@@ -231,4 +231,4 @@ export function CycleRentGrid({
       )}
     </section>
   );
-}
+});

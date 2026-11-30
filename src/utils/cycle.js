@@ -1,3 +1,5 @@
+const inrFormatter = new Intl.NumberFormat('en-IN');
+
 export function formatLocalDate(d) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -31,9 +33,12 @@ export function cycleKeyFromStart(startDate) {
   return `${y}-${m}`;
 }
 
-export function cycleKeyForDateStr(dateStr, dueDay = 10) {
-  const d = new Date(`${dateStr}T00:00:00`);
-  return cycleKeyFromStart(cycleStartForDate(d, dueDay));
+export function cycleDateBounds(startDate, dueDay = 10) {
+  const end = new Date(startDate.getFullYear(), startDate.getMonth() + 1, dueDay - 1);
+  return {
+    startStr: formatLocalDate(startDate),
+    endStr: formatLocalDate(end),
+  };
 }
 
 export function cycleLabel(startDate, dueDay = 10) {
@@ -48,7 +53,7 @@ export function cycleLabel(startDate, dueDay = 10) {
 }
 
 export function formatCurrency(amount) {
-  return `₹${Number(amount || 0).toLocaleString('en-IN')}`;
+  return `₹${inrFormatter.format(Number(amount || 0))}`;
 }
 
 export function formatRelativeTime(isoString) {

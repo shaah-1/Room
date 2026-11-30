@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { memo, useState } from 'react';
 import { formatCurrency } from '../utils/cycle.js';
 
 const CATEGORY_COLORS = {
@@ -12,7 +12,7 @@ const CATEGORY_COLORS = {
   Other: 'var(--cat-other)',
 };
 
-export function PersonSpending({ rows, mealPrice }) {
+export const PersonSpending = memo(function PersonSpending({ rows, mealPrice }) {
   const [selectedPersonId, setSelectedPersonId] = useState('all');
 
   const visibleRows =
@@ -212,4 +212,4 @@ export function PersonSpending({ rows, mealPrice }) {
       </div>
     </section>
   );
-}
+});

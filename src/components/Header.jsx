@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import {
   Lock,
   ShieldCheck,
@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { formatCurrency } from '../utils/cycle.js';
 
-export function TopBar({
+export const TopBar = memo(function TopBar({
   settings,
   admin,
   theme,
@@ -80,9 +80,9 @@ export function TopBar({
       </div>
     </header>
   );
-}
+});
 
-export function HeroCard({ settings, cycleLabelText, onPrevCycle, onNextCycle, summary }) {
+export const HeroCard = memo(function HeroCard({ settings, cycleLabelText, onPrevCycle, onNextCycle, summary }) {
   return (
     <section className="hero-header">
       <div className="hero-top-row">
@@ -151,4 +151,4 @@ export function HeroCard({ settings, cycleLabelText, onPrevCycle, onNextCycle, s
       </div>
     </section>
   );
-}
+});

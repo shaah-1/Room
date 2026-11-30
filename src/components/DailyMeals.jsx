@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Lock } from 'lucide-react';
 import { formatCurrency, formatLocalDate, formatRelativeTime, shiftDateStr } from '../utils/cycle.js';
 
-export function DailyMeals({
+export const DailyMeals = memo(function DailyMeals({
   roommates,
   mealsByDate,
   mealPrice,
@@ -248,4 +248,4 @@ export function DailyMeals({
       </div>
     </section>
   );
-}
+});
